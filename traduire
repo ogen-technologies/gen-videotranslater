@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base="$(cd "$(dirname "$0")" && pwd)"
+case "${1:-}" in
+    --version) exec python3 -B "$base/run.py" --version ;;
+    --help|-h) exec python3 -B "$base/run.py" video --help ;;
+esac
+if [[ ! -x "$base/.venv/bin/python" ]]; then
+    echo "Installer les moteurs avec bash installer.sh avant de traduire." >&2
+    exit 1
+fi
+export HF_HUB_DISABLE_TELEMETRY=1
+for d in "$base"/.venv/lib/python*/site-packages/nvidia/*/lib; do
+    if [[ -d "$d" ]]; then
+        export LD_LIBRARY_PATH="$d${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    fi
+done
+exec "$base/.venv/bin/python" -u "$base/run.py" video "$@"

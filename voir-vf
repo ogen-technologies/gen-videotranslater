@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -eu
+base="$(cd "$(dirname "$0")" && pwd)"
+case "${1:-}" in
+    --version) exec python3 -B "$base/run.py" --version ;;
+    --help|-h)
+        python3 -B "$base/run.py" --version
+        echo "Usage : ./voir-vf [CHEMIN/double.mkv]"
+        echo "Sans argument, ouvrir la dernière VF vérifiée par le bureau."
+        exit 0 ;;
+esac
+if (( $# > 1 )); then
+    echo "Indiquer un seul fichier MKV. Consulter ./voir-vf --help." >&2
+    exit 2
+fi
+if (( $# )); then
+    film="$1"
+else
+    film="$(python3 -I - "$base" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+try:
+    session = load(Path(sys.argv[1]) / "resultats/session.json")
+    folder = Path(session["resultats"]).resolve(strict=True)
+    movie = folder / "double.mkv"
+    if load(folder / "rendu.json")["traduction"] != sha(folder / "traduction.json"):
+        sys.exit("Le texte a changé depuis le dernier montage. Vérifier le projet dans ./bureau.")
+    if load(folder / "mixage_export.json")["fichiers"][movie.name] != sha(movie):
+        sys.exit("Le MKV a changé depuis sa vérification. Vérifier le projet dans ./bureau.")
+    print(movie)
+except (OSError, KeyError, TypeError, ValueError):
+    sys.exit("Aucune VF vérifiée dans la session. Indiquer un fichier avec ./voir-vf chemin/double.mkv")
+PY
+)"
+fi
+if [[ ! -f "$film" ]]; then
+    echo "Fichier vidéo introuvable. Vérifier le chemin du MKV." >&2
+    exit 1
+fi
+command -v ffplay >/dev/null || { echo "Installer FFmpeg avec ffplay pour lire la VF." >&2; exit 1; }
+if [[ "$film" != /* ]]; then film="$PWD/$film"; fi
+printf 'Lecture VF — %s\n' "$film"
+exec ffplay -autoexit -ast a:0 -sn "$film"

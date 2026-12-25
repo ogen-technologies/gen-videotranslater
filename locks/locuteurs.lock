@@ -1,0 +1,2 @@
+torchaudio==2.8.0+cpu
+scipy==1.18.1
